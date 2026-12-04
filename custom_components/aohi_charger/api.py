@@ -118,7 +118,7 @@ class AohiApiClient:
                 headers={"language": "en"},
             ) as resp:
                 data = await resp.json(content_type=None)
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise AohiApiError("Timed out contacting AOHI login endpoint") from err
 
         if data.get("code") != 0:
@@ -147,7 +147,7 @@ class AohiApiClient:
                 ) as resp:
                     status = resp.status
                     data = await resp.json(content_type=None)
-            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+            except (TimeoutError, aiohttp.ClientError, ValueError) as err:
                 # Covers network blips and non-JSON bodies (an upstream 502 page,
                 # say). Raised as AohiApiError so the coordinator treats it as a
                 # normal retryable update failure rather than an unexpected crash.
@@ -205,7 +205,7 @@ class AohiApiClient:
         try:
             async with self._session.get(url) as resp:
                 data = await resp.json(content_type=None)
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        except (TimeoutError, aiohttp.ClientError, ValueError) as err:
             raise AohiApiError(f"cannot reach the local server at {url}: {err}") from err
 
         if data.get("code") != 0:
@@ -338,7 +338,7 @@ class AohiApiClient:
             await asyncio.wait_for(
                 self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
             )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             where = f"local broker at {host}:{port}" if self.is_local else "AOHI MQTT broker"
             raise AohiApiError(f"Timed out connecting to the {where}") from err
 
@@ -420,7 +420,7 @@ class AohiApiClient:
                 await asyncio.wait_for(
                     self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
                 )
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 raise AohiApiError(
                     "MQTT connection is down and did not come back in time"
                 ) from err
@@ -440,7 +440,7 @@ class AohiApiClient:
 
             try:
                 return await asyncio.wait_for(fut, timeout=MQTT_REQUEST_TIMEOUT)
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 self._pending.pop((sn, reply_cmd), None)
                 raise AohiApiError(
                     f"Timed out waiting for AOHI reply to cmd {request_cmd}"
