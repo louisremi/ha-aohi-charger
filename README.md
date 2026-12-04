@@ -13,10 +13,11 @@ Bluetooth-only **AOHI 240W Smart Charger** (`AOC-C025`).
 - Config flow setup (email / password / country — the same credentials as the AOHI app), or
   Bluetooth discovery for the `AOC-C025`
 - One master **Power** switch per charger
-- One switch per USB port (`C1`-`C4`, `A1`-`A2`)
+- One switch per USB-C port, and on the `AOC-C022` one **USB-A Ports** switch for both USB-A
+  ports: that charger can only switch `A1` and `A2` together
 - A **Charging Mode** selector (Turbo / Smart / Custom; Turbo / Smart / Manual on the `AOC-C025`)
 - Sensors:
-  - power (W) per USB port
+  - power (W) per USB port, including `A1` and `A2` separately
   - total output power (W)
   - device temperature (°C)
   - WiFi signal strength (dBm, diagnostic)
@@ -24,6 +25,14 @@ Bluetooth-only **AOHI 240W Smart Charger** (`AOC-C025`).
 - Automatically picks up additional chargers added to your AOHI account later — no restart
   needed, just pair the new device in the AOHI app and it shows up as a new device in
   Home Assistant within about 30 seconds
+
+### Upgrading from 1.1.0 or earlier: USB-A switches
+
+Earlier versions had a switch per USB-A port (`switch.<charger>_port_a1` and `_port_a2`), but
+switching either one off switched both ports off. They are replaced by a single
+`switch.<charger>_usb_a_ports`, and the old two are removed on update. **Automations, scripts and
+dashboards that use them need pointing at the new switch.** The per-port power sensors are
+unchanged.
 
 ## How it works
 
