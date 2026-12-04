@@ -117,7 +117,7 @@ class AohiApiClient:
                 headers={"language": "en"},
             ) as resp:
                 data = await resp.json(content_type=None)
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise AohiApiError("Timed out contacting AOHI login endpoint") from err
 
         if data.get("code") != 0:
@@ -146,7 +146,7 @@ class AohiApiClient:
                 ) as resp:
                     status = resp.status
                     data = await resp.json(content_type=None)
-            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+            except (TimeoutError, aiohttp.ClientError, ValueError) as err:
                 # Covers network blips and non-JSON bodies (an upstream 502 page,
                 # say). Raised as AohiApiError so the coordinator treats it as a
                 # normal retryable update failure rather than an unexpected crash.
@@ -194,7 +194,7 @@ class AohiApiClient:
         try:
             async with self._session.get(url) as resp:
                 data = await resp.json(content_type=None)
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        except (TimeoutError, aiohttp.ClientError, ValueError) as err:
             raise AohiApiError(f"cannot reach the local server at {url}: {err}") from err
 
         if data.get("code") != 0:
@@ -327,7 +327,7 @@ class AohiApiClient:
             await asyncio.wait_for(
                 self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
             )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             where = f"local broker at {host}:{port}" if self.is_local else "AOHI MQTT broker"
             raise AohiApiError(f"Timed out connecting to the {where}") from err
 
@@ -409,7 +409,7 @@ class AohiApiClient:
                 await asyncio.wait_for(
                     self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
                 )
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 raise AohiApiError(
                     "MQTT connection is down and did not come back in time"
                 ) from err
@@ -429,7 +429,7 @@ class AohiApiClient:
 
             try:
                 return await asyncio.wait_for(fut, timeout=MQTT_REQUEST_TIMEOUT)
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 self._pending.pop((sn, reply_cmd), None)
                 raise AohiApiError(
                     f"Timed out waiting for AOHI reply to cmd {request_cmd}"
@@ -459,19 +459,34 @@ class AohiApiClient:
 
     async def async_set_port_power(self, sn: str, port_name: str, on: bool) -> None:
         """Turn a single port on or off, mirroring the app's exact payload shape."""
-        key = "cPorts" if port_name.startswith("C") else "aPorts"
-        current = self._find_port(sn, key, port_name) or {}
-        port_state = {
-            "name": port_name,
-            "voltage": current.get("voltage", 0),
-            "current": current.get("current", 0),
-            "power": current.get("power", 0),
-            "poweron": on,
-            "targetPower": 0,
-            "pdVersion": None,
-        }
+        await self.async_set_ports_power(sn, (port_name,), on)
+
+    async def async_set_ports_power(
+        self, sn: str, port_names: tuple[str, ...], on: bool
+    ) -> None:
+        """Turn several ports of one kind on or off in a single command.
+
+        Used for the USB-A pair, which the charger can only switch together:
+        sending both in one request keeps the reported states consistent,
+        rather than leaving one port's state stale until the next poll.
+        """
+        key = "cPorts" if port_names[0].startswith("C") else "aPorts"
+        states = []
+        for port_name in port_names:
+            current = self._find_port(sn, key, port_name) or {}
+            states.append(
+                {
+                    "name": port_name,
+                    "voltage": current.get("voltage", 0),
+                    "current": current.get("current", 0),
+                    "power": current.get("power", 0),
+                    "poweron": on,
+                    "targetPower": 0,
+                    "pdVersion": None,
+                }
+            )
         await self._async_request(
-            sn, request_cmd=6, reply_cmd=4, extra={"state": {key: [port_state]}}
+            sn, request_cmd=6, reply_cmd=4, extra={"state": {key: states}}
         )
 
     def _find_port(self, sn: str, key: str, port_name: str) -> dict | None:

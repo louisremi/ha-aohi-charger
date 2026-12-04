@@ -71,6 +71,20 @@ new server, and only on the MQTT leg — which is why host1 is the useful thing 
 is settled: restoring the factory endpoints is done by factory reset and re-adding in the app,
 which rewrites them.
 
+## USB-A ports
+
+`A1` and `A2` share one power stage. Measured on an `AOC-C022` through the local server:
+
+- **Switching:** a `cmd:6` that turns either port off turns both off. One request can carry both:
+  `{"state":{"aPorts":[{"name":"A1",…,"poweron":false},{"name":"A2",…,"poweron":false}]}}` is
+  acknowledged with both ports in the reply, and neither `cPorts` entry changes.
+- **Power:** reported per port. A device moved from `A2` to `A1` moved its reading with it, and
+  two devices read different values on each port.
+- **Supply:** both ports drop to 0 V together for a moment when a device is plugged in or
+  removed, consistent with one shared output renegotiating.
+- **Units:** `aPorts` report `voltage` as `500` and `current` as `50` for 5 V and 0.5 A,
+  i.e. 10 mV and 10 mA steps (500 × 50 = 2.5 W matches the reported `power` of `250`).
+
 ## Cloud bootstrap sequence
 
 On boot the charger works through this chain before it will do anything else. Each response shape
