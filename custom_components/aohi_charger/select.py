@@ -9,11 +9,14 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, MODES, signal_new_device
+from .ble_coordinator import AohiBleCoordinator
+from .ble_protocol import TAG_MODE
+from .const import BLE_MODES, DOMAIN, MODES, signal_new_device
 from .coordinator import AohiCoordinator
-from .entity import AohiEntity
+from .entity import AohiBleEntity, AohiEntity
 
 MODE_BY_NAME = {name: value for value, name in MODES.items()}
+BLE_MODE_BY_NAME = {name: value for value, name in BLE_MODES.items()}
 
 
 def _build_entities(
@@ -26,7 +29,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up the charging-mode selector for every AOHI device on this account."""
-    coordinator: AohiCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    if isinstance(coordinator, AohiBleCoordinator):
+        async_add_entities([AohiBleModeSelect(coordinator)])
+        return
 
     entities: list[SelectEntity] = []
     for sn, device in coordinator.devices.items():
@@ -68,3 +74,20 @@ class AohiModeSelect(AohiEntity, SelectEntity):
         mode = MODE_BY_NAME[option]
         await self.coordinator.client.async_set_mode(self._sn, mode)
         await self.coordinator.async_request_refresh()
+
+
+class AohiBleModeSelect(AohiBleEntity, SelectEntity):
+    """Charging mode selector of a Bluetooth-only charger."""
+
+    _attr_name = "Charging Mode"
+    _attr_options: ClassVar[list[str]] = list(BLE_MODES.values())
+
+    def __init__(self, coordinator: AohiBleCoordinator) -> None:
+        super().__init__(coordinator, "mode")
+
+    @property
+    def current_option(self) -> str | None:
+        return BLE_MODES.get(self.status.get(TAG_MODE))
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_set(TAG_MODE, BLE_MODE_BY_NAME[option])

@@ -7,23 +7,45 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import network
+from homeassistant.components.bluetooth import (
+    BluetoothServiceInfoBleak,
+    async_discovered_service_info,
+)
 from homeassistant.config_entries import ConfigFlowResult
 
 from .api import AohiApiClient, AohiApiError, AohiAuthError
 from .const import (
+    CONF_ADDRESS,
     CONF_COUNTRY,
     CONF_HOST,
     CONF_HTTP_PORT,
     CONF_MODE,
     CONF_MQTT_PORT,
+    CONF_SERIAL,
     DEFAULT_HTTP_PORT,
     DEFAULT_MQTT_PORT,
     DOMAIN,
+    MODE_BLE,
     MODE_CLOUD,
     MODE_LOCAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Bluetooth-only chargers advertise as "<model>_<serial>", e.g.
+# "AOC-C025_C70933732292". The serial is the MAC without separators.
+BLE_NAME_PREFIXES = ("AOC-C025",)
+
+
+def parse_ble_name(name: str | None) -> tuple[str, str] | None:
+    """(model, serial) from a Bluetooth-only charger's advertised name."""
+    if not name or "_" not in name:
+        return None
+    model, serial = name.split("_", 1)
+    if model not in BLE_NAME_PREFIXES or not serial:
+        return None
+    return model, serial
+
 
 STEP_CLOUD_SCHEMA = vol.Schema(
     {
@@ -49,6 +71,10 @@ class AohiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    def __init__(self) -> None:
+        self._ble_discovered: dict[str, tuple[str, str]] = {}
+        self._ble_address: str | None = None
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -56,9 +82,79 @@ class AohiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         These are separate entries rather than one combined entry, so a charger
         reprovisioned to a local server can coexist with others still on the
-        cloud.
+        cloud. Bluetooth-only chargers are a third kind of entry, one per charger.
         """
-        return self.async_show_menu(step_id="user", menu_options=["cloud", "local"])
+        return self.async_show_menu(
+            step_id="user", menu_options=["cloud", "local", "bluetooth_pick"]
+        )
+
+    # -- Bluetooth --------------------------------------------------------
+
+    def _ble_title(self, address: str) -> str:
+        model, serial = self._ble_discovered[address]
+        return f"AOHI {model} ({serial})"
+
+    def _ble_entry(self, address: str) -> ConfigFlowResult:
+        _model, serial = self._ble_discovered[address]
+        return self.async_create_entry(
+            title=self._ble_title(address),
+            data={CONF_MODE: MODE_BLE, CONF_ADDRESS: address, CONF_SERIAL: serial},
+        )
+
+    async def async_step_bluetooth(
+        self, discovery_info: BluetoothServiceInfoBleak
+    ) -> ConfigFlowResult:
+        """A Bluetooth-only charger was seen by an adapter or proxy."""
+        parsed = parse_ble_name(discovery_info.name)
+        if parsed is None:
+            return self.async_abort(reason="not_supported")
+        await self.async_set_unique_id(discovery_info.address)
+        self._abort_if_unique_id_configured()
+        self._ble_discovered[discovery_info.address] = parsed
+        self._ble_address = discovery_info.address
+        self.context["title_placeholders"] = {"name": self._ble_title(discovery_info.address)}
+        return await self.async_step_bluetooth_confirm()
+
+    async def async_step_bluetooth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        assert self._ble_address is not None
+        if user_input is not None:
+            return self._ble_entry(self._ble_address)
+        self._set_confirm_only()
+        return self.async_show_form(
+            step_id="bluetooth_confirm",
+            description_placeholders={"name": self._ble_title(self._ble_address)},
+        )
+
+    async def async_step_bluetooth_pick(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick a Bluetooth-only charger currently in range."""
+        if user_input is not None:
+            address = user_input[CONF_ADDRESS]
+            await self.async_set_unique_id(address, raise_on_progress=False)
+            self._abort_if_unique_id_configured()
+            return self._ble_entry(address)
+
+        configured = self._async_current_ids(include_ignore=False)
+        for info in async_discovered_service_info(self.hass, connectable=True):
+            parsed = parse_ble_name(info.name)
+            if parsed and info.address not in configured:
+                self._ble_discovered[info.address] = parsed
+        if not self._ble_discovered:
+            return self.async_abort(reason="no_ble_devices")
+
+        return self.async_show_form(
+            step_id="bluetooth_pick",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_ADDRESS): vol.In(
+                        {addr: self._ble_title(addr) for addr in self._ble_discovered}
+                    )
+                }
+            ),
+        )
 
     async def async_step_cloud(
         self, user_input: dict[str, Any] | None = None
