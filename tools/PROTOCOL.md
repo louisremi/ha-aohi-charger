@@ -260,6 +260,9 @@ Requests carry an incrementing `seq`; replies always carry `seq` 0, so they are 
 | `07` / `0C` / `11` / `19` | Port on/off, writable (`1` / `0`). **Reads `1` only while the port is supplying a device**: an empty port reads `0` either way | — |
 | `1A` | Written by the app (`1` then `0`), never reported in status. Writing either value is acknowledged with no visible effect; not identified | — |
 
+Switching the screen off and on with the charger's touch button sends nothing on either service,
+and no status tag changes, so the screen is not visible over BLE.
+
 Switching a port off holds: a device unplugged and plugged back into a port that is off does
 not charge. The units were checked against each other: C1 reported 19968 mV × 3602 mA next to a power
 of 719, i.e. 71.9 W.
