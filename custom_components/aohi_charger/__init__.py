@@ -9,13 +9,17 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
 from .api import AohiApiClient, AohiApiError
+from .ble_coordinator import AohiBleCoordinator
 from .const import (
+    CONF_ADDRESS,
     CONF_COUNTRY,
     CONF_HOST,
     CONF_HTTP_PORT,
     CONF_MODE,
     CONF_MQTT_PORT,
+    CONF_SERIAL,
     DOMAIN,
+    MODE_BLE,
     MODE_CLOUD,
     MODE_LOCAL,
 )
@@ -30,6 +34,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up AOHI Smart Charger from a config entry."""
     # Entries created before local mode existed have no mode key; they are cloud.
     mode = entry.data.get(CONF_MODE, MODE_CLOUD)
+    if mode == MODE_BLE:
+        return await _async_setup_ble_entry(hass, entry)
     if mode == MODE_LOCAL:
         client = AohiApiClient(
             hass,
@@ -70,6 +76,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not client.is_local:
         _async_prune_stale_devices(hass, entry, set(devices_by_sn))
 
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def _async_setup_ble_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up one Bluetooth-only charger (AOC-C025).
+
+    Its entities reuse the unique ids the cloud entry gave this charger before
+    the cloud learned to skip it, so entity ids and history carry over.
+    """
+    coordinator = AohiBleCoordinator(
+        hass, entry.data[CONF_ADDRESS], entry.data[CONF_SERIAL]
+    )
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        await coordinator.client.async_disconnect()
+        raise
+
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -127,7 +153,8 @@ async def async_remove_config_entry_device(
     coordinator: AohiCoordinator | None = hass.data.get(DOMAIN, {}).get(
         config_entry.entry_id
     )
-    if coordinator is None:
+    if coordinator is None or isinstance(coordinator, AohiBleCoordinator):
+        # A Bluetooth entry is the charger itself; removing it is removing the entry.
         return True
     serials = _aohi_serials(device_entry)
     # Only what we still poll counts. A charger that has left the account keeps
@@ -142,11 +169,14 @@ async def async_remove_config_entry_device(
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    coordinator: AohiCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
 
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        await coordinator.client.async_disconnect()
+        if isinstance(coordinator, AohiBleCoordinator):
+            await coordinator.async_shutdown()
+        else:
+            await coordinator.client.async_disconnect()
         hass.data[DOMAIN].pop(entry.entry_id)
 
     return unload_ok

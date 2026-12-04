@@ -40,3 +40,16 @@ jobs:
         run: ruff check custom_components/aohi_charger
       - name: Byte-compile
         run: python -m compileall -q custom_components/aohi_charger
+
+  tests:
+    name: Tests (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install test requirements
+        run: pip install -r requirements_test.txt
+      - name: Pytest
+        run: pytest -q

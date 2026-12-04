@@ -1,8 +1,8 @@
 # AOHI Smart Charger for Home Assistant
 
-A custom [Home Assistant](https://www.home-assistant.io/) integration for AOHI's WiFi-connected
-smart USB chargers (confirmed working with the **AOHI Future AI 280W Smart Desktop Charger**,
-model `AOC-C022`).
+A custom [Home Assistant](https://www.home-assistant.io/) integration for AOHI's smart USB
+chargers: the WiFi **AOHI Future AI 280W Smart Desktop Charger** (`AOC-C022`) and the
+Bluetooth-only **AOHI 240W Smart Charger** (`AOC-C025`).
 
 > **Unofficial project.** This integration was built by reverse-engineering the traffic of the
 > official AOHI Android app. It is not affiliated with, endorsed by, or supported by AOHI or
@@ -10,7 +10,8 @@ model `AOC-C022`).
 
 ## Features
 
-- Config flow setup (email / password / country — the same credentials as the AOHI app)
+- Config flow setup (email / password / country — the same credentials as the AOHI app), or
+  Bluetooth discovery for the `AOC-C025`
 - One master **Power** switch per charger
 - One switch per USB port (`C1`-`C4`, `A1`-`A2`)
 - A **Charging Mode** selector (Turbo / Smart / Custom)
@@ -77,11 +78,30 @@ You will be asked to choose between two modes:
 
 ## Supported devices
 
-Confirmed on the AOHI Future AI 280W Smart Desktop Charger (`AOC-C022`). Other AOHI/I4SEASON
-WiFi devices that share the same app and cloud API may work too, since the port layout is read
-dynamically from the device's own status payload — but only 6-port (`C1-C4` + `A1-A2`) desktop
-chargers have actually been tested. Please open an issue (ideally with a packet capture) if you
-try it on something else.
+| Model | Name | Connection | Entities |
+|---|---|---|---|
+| `AOC-C022` | Future AI 280W Smart Desktop Charger | WiFi: AOHI cloud, or the [local server](https://github.com/louisremi/ha-aohi-local-server) | Power switch, one switch and power sensor per port (`C1`-`C4`, `A1`-`A2`), charging mode, temperature, total power, signal strength |
+| `AOC-C025` | 240W Smart Charger | Bluetooth only | One switch and power sensor per port (`C1`-`C3`, `A`), voltage and current per port (disabled by default), charging mode, temperature, total power. No power switch: the charger has no power button. |
+
+Other AOHI/I4SEASON devices that share the same app may work too, but have not been tested.
+Please open an issue (ideally with a packet capture) if you try one.
+
+### Bluetooth chargers (`AOC-C025`)
+
+The `AOC-C025` has no WiFi: the AOHI app drives it over Bluetooth only. It still shows up on
+your AOHI account, but the cloud entry skips it, because nothing would ever answer for it there.
+
+- Home Assistant needs a Bluetooth adapter or an
+  [ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy.html) **with active
+  connections** within range of the charger.
+- It is discovered automatically. You can also add it by hand: **Add Integration → AOHI Smart
+  Charger → Bluetooth charger**.
+- **Home Assistant keeps a Bluetooth connection open to the charger, and the charger accepts only
+  one at a time, so the AOHI phone app cannot connect while the entry is enabled.** Disable the
+  entry to use the app, then re-enable it.
+
+If the charger was already on your AOHI account, its old cloud device (with the `AOC-C022`'s
+entities, all unavailable) is removed automatically once you update.
 
 ## Experimental: local control research
 

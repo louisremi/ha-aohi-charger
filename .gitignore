@@ -12,3 +12,8 @@ tools/capture-server/logs/
 tools/**/tls/
 tools/**/certs/
 *.pem
+
+# Test tooling
+.pytest_cache/
+.ruff_cache/
+.venv/

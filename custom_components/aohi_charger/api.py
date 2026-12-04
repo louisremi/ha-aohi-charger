@@ -22,6 +22,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     API_BASE_URL,
+    BLE_ONLY_MODELS,
     MODE_LOCAL,
     MQTT_HOST,
     MQTT_PORT,
@@ -179,7 +180,17 @@ class AohiApiClient:
 
         devices: list[dict[str, Any]] = []
         for room in data.get("data") or []:
-            devices.extend(room.get("devices", []))
+            for device in room.get("devices", []):
+                # The app lists Bluetooth-only chargers on the account too, but
+                # nothing ever answers for them over MQTT. They are set up as
+                # Bluetooth entries instead.
+                if device.get("model") in BLE_ONLY_MODELS:
+                    _LOGGER.debug(
+                        "Skipping %s (%s): Bluetooth only",
+                        device.get("sn"), device.get("model"),
+                    )
+                    continue
+                devices.append(device)
         return devices
 
     async def _async_get_local_devices(self) -> list[dict[str, Any]]:
