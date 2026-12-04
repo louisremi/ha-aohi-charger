@@ -124,6 +124,21 @@ async def test_mode_select_writes_the_mode_tag(hass: HomeAssistant, setup):
         blocking=True,
     )
     assert (proto.CMD_SET, proto.set_payload(proto.TAG_MODE, 1)) in setup.client.writes
+    assert hass.states.get("select.aohi_aoc_c025_charging_mode").attributes["options"] == [
+        "Turbo", "Smart", "Manual",
+    ]
+
+
+async def test_empty_port_keeps_the_commanded_state(hass: HomeAssistant, setup):
+    # C2 is empty: the charger keeps reporting 0 after it is switched on.
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.aohi_aoc_c025_port_c2"}, blocking=True
+    )
+    assert hass.states.get("switch.aohi_aoc_c025_port_c2").state == "on"
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.aohi_aoc_c025_port_c2"}, blocking=True
+    )
+    assert hass.states.get("switch.aohi_aoc_c025_port_c2").state == "off"
 
 
 async def test_unload_disconnects(hass: HomeAssistant, entry, setup):

@@ -45,8 +45,9 @@ ALL_PORTS = CPORTS + APORTS
 # these are just the labels the app itself uses.
 MODES = {1: "Turbo", 2: "Smart", 3: "Custom"}
 
-# The AOC-C025's own mode numbers, as written by the app's mode picker.
-BLE_MODES = {1: "Turbo", 2: "Smart", 3: "Custom"}
+# The AOC-C025's mode numbers, checked against the charger's own screen: each
+# value was written and the screen read back.
+BLE_MODES = {1: "Turbo", 2: "Smart", 3: "Manual"}
 
 
 def signal_new_device(entry_id: str) -> str:

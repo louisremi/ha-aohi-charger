@@ -14,7 +14,7 @@ Bluetooth-only **AOHI 240W Smart Charger** (`AOC-C025`).
   Bluetooth discovery for the `AOC-C025`
 - One master **Power** switch per charger
 - One switch per USB port (`C1`-`C4`, `A1`-`A2`)
-- A **Charging Mode** selector (Turbo / Smart / Custom)
+- A **Charging Mode** selector (Turbo / Smart / Custom; Turbo / Smart / Manual on the `AOC-C025`)
 - Sensors:
   - power (W) per USB port
   - total output power (W)
@@ -99,6 +99,9 @@ your AOHI account, but the cloud entry skips it, because nothing would ever answ
 - **Home Assistant keeps a Bluetooth connection open to the charger, and the charger accepts only
   one at a time, so the AOHI phone app cannot connect while the entry is enabled.** Disable the
   entry to use the app, then re-enable it.
+- The charger reports a port as on only while it is powering something, so an empty port that
+  is switched on shows as on because Home Assistant remembers asking for it, not because the
+  charger confirmed it. A port switched off stays off even if a device is plugged in.
 
 If the charger was already on your AOHI account, its old cloud device (with the `AOC-C022`'s
 entities, all unavailable) is removed automatically once you update.

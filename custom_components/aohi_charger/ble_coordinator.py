@@ -43,6 +43,9 @@ class AohiBleCoordinator(DataUpdateCoordinator[dict[int, int]]):
         self.serial = serial
         self.device_info: dict[str, Any] = {}
         self._status: dict[int, int] = {}
+        # What Home Assistant last asked each port switch to be. The charger
+        # cannot report it for an empty port; see AohiBlePortSwitch.is_on.
+        self.commanded: dict[int, bool] = {}
         self.client = AohiBleClient(
             hass, address, self._handle_changed, self._handle_connection_change
         )
@@ -70,6 +73,7 @@ class AohiBleCoordinator(DataUpdateCoordinator[dict[int, int]]):
 
     async def async_set(self, tag: int, value: int) -> None:
         """Write one setting, then read the result back."""
+        self.commanded[tag] = bool(value)
         try:
             await self.client.async_request(proto.CMD_SET, proto.set_payload(tag, value))
         except AohiBleError as err:

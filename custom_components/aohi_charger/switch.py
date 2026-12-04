@@ -124,11 +124,27 @@ class AohiBlePortSwitch(AohiBleEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
+        """Whether the port will supply power.
+
+        The charger reports a port as on only while it is actually supplying a
+        device: an empty port reads 0 whether it is switched on or off (tested
+        by switching an empty C2 on, which still read 0). So a reported 1 is
+        trusted, and a 0 falls back to what Home Assistant last asked for.
+        Home Assistant holds the only Bluetooth connection, so nothing else can
+        have changed it except the touch button on the charger itself.
+        """
         value = self.status.get(self._tag)
-        return None if value is None else bool(value)
+        if value:
+            return True
+        commanded = self.coordinator.commanded.get(self._tag)
+        if commanded is not None:
+            return commanded
+        return None if value is None else False
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.coordinator.async_set(self._tag, 1)
+        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set(self._tag, 0)
+        self.async_write_ha_state()
