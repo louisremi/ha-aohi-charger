@@ -22,6 +22,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     API_BASE_URL,
+    BLE_ONLY_MODELS,
     MODE_LOCAL,
     MQTT_HOST,
     MQTT_PORT,
@@ -117,7 +118,7 @@ class AohiApiClient:
                 headers={"language": "en"},
             ) as resp:
                 data = await resp.json(content_type=None)
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise AohiApiError("Timed out contacting AOHI login endpoint") from err
 
         if data.get("code") != 0:
@@ -146,7 +147,7 @@ class AohiApiClient:
                 ) as resp:
                     status = resp.status
                     data = await resp.json(content_type=None)
-            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+            except (TimeoutError, aiohttp.ClientError, ValueError) as err:
                 # Covers network blips and non-JSON bodies (an upstream 502 page,
                 # say). Raised as AohiApiError so the coordinator treats it as a
                 # normal retryable update failure rather than an unexpected crash.
@@ -179,7 +180,17 @@ class AohiApiClient:
 
         devices: list[dict[str, Any]] = []
         for room in data.get("data") or []:
-            devices.extend(room.get("devices", []))
+            for device in room.get("devices", []):
+                # The app lists Bluetooth-only chargers on the account too, but
+                # nothing ever answers for them over MQTT. They are set up as
+                # Bluetooth entries instead.
+                if device.get("model") in BLE_ONLY_MODELS:
+                    _LOGGER.debug(
+                        "Skipping %s (%s): Bluetooth only",
+                        device.get("sn"), device.get("model"),
+                    )
+                    continue
+                devices.append(device)
         return devices
 
     async def _async_get_local_devices(self) -> list[dict[str, Any]]:
@@ -194,7 +205,7 @@ class AohiApiClient:
         try:
             async with self._session.get(url) as resp:
                 data = await resp.json(content_type=None)
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        except (TimeoutError, aiohttp.ClientError, ValueError) as err:
             raise AohiApiError(f"cannot reach the local server at {url}: {err}") from err
 
         if data.get("code") != 0:
@@ -327,7 +338,7 @@ class AohiApiClient:
             await asyncio.wait_for(
                 self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
             )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             where = f"local broker at {host}:{port}" if self.is_local else "AOHI MQTT broker"
             raise AohiApiError(f"Timed out connecting to the {where}") from err
 
@@ -409,7 +420,7 @@ class AohiApiClient:
                 await asyncio.wait_for(
                     self._mqtt_connected.wait(), timeout=MQTT_REQUEST_TIMEOUT
                 )
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 raise AohiApiError(
                     "MQTT connection is down and did not come back in time"
                 ) from err
@@ -429,7 +440,7 @@ class AohiApiClient:
 
             try:
                 return await asyncio.wait_for(fut, timeout=MQTT_REQUEST_TIMEOUT)
-            except asyncio.TimeoutError as err:
+            except TimeoutError as err:
                 self._pending.pop((sn, reply_cmd), None)
                 raise AohiApiError(
                     f"Timed out waiting for AOHI reply to cmd {request_cmd}"

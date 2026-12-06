@@ -10,6 +10,16 @@ CONF_COUNTRY = "country"
 CONF_MODE = "mode"
 MODE_CLOUD = "cloud"
 MODE_LOCAL = "local"
+# Bluetooth-only chargers (AOC-C025) have no WiFi, so neither the cloud nor the
+# local server can reach them; each is its own entry, keyed on its address.
+MODE_BLE = "ble"
+
+CONF_ADDRESS = "address"
+CONF_SERIAL = "serial"
+
+# Models the AOHI app registers on the cloud account but drives over Bluetooth
+# only. Nothing ever answers for them over MQTT, so the cloud entry skips them.
+BLE_ONLY_MODELS = frozenset({"AOC-C025"})
 
 CONF_HOST = "host"
 CONF_HTTP_PORT = "http_port"
@@ -34,6 +44,10 @@ ALL_PORTS = CPORTS + APORTS
 # The exact behavioral difference between them isn't documented by AOHI;
 # these are just the labels the app itself uses.
 MODES = {1: "Turbo", 2: "Smart", 3: "Custom"}
+
+# The AOC-C025's mode numbers, checked against the charger's own screen: each
+# value was written and the screen read back.
+BLE_MODES = {1: "Turbo", 2: "Smart", 3: "Manual"}
 
 
 def signal_new_device(entry_id: str) -> str:

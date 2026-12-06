@@ -5,7 +5,8 @@
         "title": "How are your chargers reachable?",
         "menu_options": {
           "cloud": "AOHI account (cloud)",
-          "local": "Local server (no cloud)"
+          "local": "Local server (no cloud)",
+          "bluetooth_pick": "Bluetooth charger (AOC-C025)"
         }
       },
       "cloud": {
@@ -25,6 +26,17 @@
           "http_port": "HTTP port",
           "mqtt_port": "MQTT (WSS) port"
         }
+      },
+      "bluetooth_confirm": {
+        "title": "Bluetooth charger",
+        "description": "Set up {name}? Home Assistant keeps a Bluetooth connection open to it, so the AOHI phone app cannot connect while this is enabled."
+      },
+      "bluetooth_pick": {
+        "title": "Bluetooth charger",
+        "description": "Chargers in range of a Bluetooth adapter or proxy. Home Assistant keeps a Bluetooth connection open to the one you pick, so the AOHI phone app cannot connect while this is enabled.",
+        "data": {
+          "address": "Charger"
+        }
       }
     },
     "error": {
@@ -33,7 +45,10 @@
       "no_devices": "Connected, but no chargers have registered with that server yet."
     },
     "abort": {
-      "already_configured": "This account or server is already configured"
-    }
+      "already_configured": "This account or server is already configured",
+      "no_ble_devices": "No Bluetooth charger in range. It needs a Bluetooth adapter or an ESPHome Bluetooth proxy nearby, and the AOHI app must not be connected to it.",
+      "not_supported": "This Bluetooth device is not a supported AOHI charger."
+    },
+    "flow_title": "{name}"
   }
 }

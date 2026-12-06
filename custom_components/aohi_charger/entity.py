@@ -7,6 +7,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .ble_coordinator import AohiBleCoordinator
 from .const import DOMAIN
 from .coordinator import AohiCoordinator
 
@@ -51,3 +52,28 @@ class AohiEntity(CoordinatorEntity[AohiCoordinator]):
         reporting zero.
         """
         return super().available and self._sn in (self.coordinator.data or {})
+
+
+class AohiBleEntity(CoordinatorEntity[AohiBleCoordinator]):
+    """Base for entities of a Bluetooth-only charger."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: AohiBleCoordinator, key: str) -> None:
+        super().__init__(coordinator)
+        self._sn = coordinator.serial
+        self._attr_unique_id = f"{coordinator.serial}_{key}"
+        info = coordinator.device_info
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.serial)},
+            connections={(dr.CONNECTION_BLUETOOTH, coordinator.address)},
+            name=f"AOHI {info.get('model') or 'charger'}",
+            manufacturer="AOHI",
+            model=info.get("model"),
+            sw_version=info.get("version"),
+            serial_number=coordinator.serial,
+        )
+
+    @property
+    def status(self) -> dict[int, int]:
+        return self.coordinator.data or {}

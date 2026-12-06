@@ -204,3 +204,78 @@ observations, not more staring at the same log.
 Factory reset, then re-add in the AOHI app. The app rewrites the cloud hosts as part of normal
 provisioning, so the original URLs never need to be known. Home Assistant entities are keyed on the
 serial number and come back by themselves.
+
+## AOC-C025 (240W Smart Charger): Bluetooth only
+
+The `AOC-C025` has **no WiFi**. The AOHI app registers it on the account, so it appears in
+`/iot1/device/list`, but drives it over BLE alone; nothing ever answers for it on MQTT. This was
+worked out from an Android HCI snoop log of the app (firmware `0.1.2`), then confirmed against
+the charger from a laptop. It is implemented in
+[`ble_protocol.py`](../custom_components/aohi_charger/ble_protocol.py).
+
+### Advertising and GATT
+
+- Name: **`AOC-C025_<serial>`**, where the serial is the public BLE MAC without separators
+  (`C7:09:33:73:22:92` → `AOC-C025_C70933732292`).
+- Advertised services: `0xFFFF` and `0xFAF0`. No pairing or bonding is needed.
+- Service `0xFFFF` carries the app protocol:
+  - write `07af27a5-9c22-11ea-9afe-02fcdc4e7412` (write without response): requests;
+  - notify `00001234-0000-1000-8000-00805f9b34fb`: replies and events.
+- Service `0xFAF0` (`faf1` read, `faf2` write-without-response, `faf3` notify, `faf4`
+  read/write/notify) is never touched by the app.
+
+The write characteristic is the one the `AOC-C022` uses for WiFi provisioning, but the framing
+differs.
+
+### Framing
+
+```
+55 AA | 00 | seq | cmd | len (3 bytes, big-endian) | payload | checksum
+checksum = (sum of every byte from the 00 up to the end of the payload) - 1, & 0xFF
+```
+
+Requests carry an incrementing `seq`; replies always carry `seq` 0, so they are matched on
+`cmd`. Payloads are TLV: `tag (1) | length (1) | value`, numbers big-endian.
+
+### Commands
+
+| cmd | Request | Reply |
+|---|---|---|
+| `1` | empty | Device info: `01` vendor (`INJOINIC`), `02` model, `03` firmware, `04` serial, `05` MAC (6 bytes) |
+| `2` | empty | `01` `MISSION`, `02` `00`, `03` a version: an internal component |
+| `3` | empty | Four more firmware versions (`0.4.0`, `0.2.7`, `0.1.3`, `0.2.2`) |
+| `4` | empty | **Status.** All fields on the first request after connecting; afterwards **only what changed** since the last reply |
+| `5` | TLV entries to set (the app sends one, 1-byte value) | Empty acknowledgement |
+| `6` | — | Sent **by the charger**, unprompted, whenever something changed (several times a second while a device negotiates). The app answers each with a `cmd 4` |
+
+### Status and settings tags
+
+| Tag | Meaning | Unit |
+|---|---|---|
+| `01` | Charging mode (writable): `1` Turbo, `2` Smart, `3` Manual (checked on the charger's screen) | — |
+| `02` | Internal temperature | °C |
+| `03` / `08` / `0D` / `15` | Voltage of C1 / C2 / C3 / A | mV |
+| `04` / `09` / `0E` / `16` | Current of C1 / C2 / C3 / A | mA |
+| `05` / `0A` / `0F` / `17` | Power of C1 / C2 / C3 / A | 0.1 W |
+| `07` / `0C` / `11` / `19` | Port on/off, writable (`1` / `0`). **Reads `1` only while the port is supplying a device**: an empty port reads `0` either way | — |
+| `1A` | Written by the app (`1` then `0`), never reported in status. Writing either value is acknowledged with no visible effect; not identified | — |
+
+Switching the screen off and on with the charger's touch button sends nothing on either service,
+and no status tag changes, so the screen is not visible over BLE.
+
+Switching a port off holds: a device unplugged and plugged back into a port that is off does
+not charge. The units were checked against each other: C1 reported 19968 mV × 3602 mA next to a power
+of 719, i.e. 71.9 W.
+
+### Example
+
+Turn C1 off, then read what changed:
+
+```
+→ 55 AA 00 1E 05 00 00 03 07 01 00 2D          cmd 5, set 07 = 0
+← 55 AA 00 00 05 00 00 00 04                   ack
+← 55 AA 00 00 06 00 00 00 05                   something changed
+→ 55 AA 00 1F 04 00 00 00 22                   cmd 4
+← 55 AA 00 00 04 00 00 15 03 04 00 00 00 00 04 04 00 00 00 00
+        05 04 00 00 00 00 07 01 00 38          C1: 0 mV, 0 mA, 0 W, off
+```

@@ -11,6 +11,8 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
     UnitOfPower,
     UnitOfTemperature,
 )
@@ -19,9 +21,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import ble_protocol as proto
+from .ble_coordinator import AohiBleCoordinator
 from .const import ALL_PORTS, DOMAIN, signal_new_device
 from .coordinator import AohiCoordinator
-from .entity import AohiEntity
+from .entity import AohiBleEntity, AohiEntity
 
 
 def _build_entities(
@@ -40,7 +44,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up power sensors for every AOHI device on this account, now and in the future."""
-    coordinator: AohiCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    if isinstance(coordinator, AohiBleCoordinator):
+        async_add_entities(_build_ble_entities(coordinator))
+        return
 
     entities: list[SensorEntity] = []
     for sn, device in coordinator.devices.items():
@@ -149,3 +156,78 @@ class AohiSignalStrengthSensor(AohiEntity, SensorEntity):
     def native_value(self) -> float | None:
         status = self.coordinator.data.get(self._sn)
         return status.get("rssi") if status else None
+
+
+# --- Bluetooth-only chargers ------------------------------------------------
+
+
+def _build_ble_entities(coordinator: AohiBleCoordinator) -> list[SensorEntity]:
+    entities: list[SensorEntity] = []
+    for port in proto.C025_PORTS:
+        entities.append(AohiBlePortSensor(coordinator, port, "power"))
+        entities.append(AohiBlePortSensor(coordinator, port, "voltage"))
+        entities.append(AohiBlePortSensor(coordinator, port, "current"))
+    entities.append(AohiBleTotalPowerSensor(coordinator))
+    entities.append(AohiBleTemperatureSensor(coordinator))
+    return entities
+
+
+_BLE_PORT_KINDS = {
+    # kind: (name suffix, device class, unit, enabled by default)
+    "power": ("Power", SensorDeviceClass.POWER, UnitOfPower.WATT, True),
+    "voltage": ("Voltage", SensorDeviceClass.VOLTAGE, UnitOfElectricPotential.VOLT, False),
+    "current": ("Current", SensorDeviceClass.CURRENT, UnitOfElectricCurrent.AMPERE, False),
+}
+
+
+class AohiBlePortSensor(AohiBleEntity, SensorEntity):
+    """Power, voltage or current of one port of a Bluetooth-only charger."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: AohiBleCoordinator, port: str, kind: str) -> None:
+        suffix, device_class, unit, enabled = _BLE_PORT_KINDS[kind]
+        key = f"port_{port}_power" if kind == "power" else f"port_{port}_{kind}"
+        super().__init__(coordinator, key)
+        self._port = port
+        self._kind = kind
+        self._attr_name = f"Port {port} {suffix}"
+        self._attr_device_class = device_class
+        self._attr_native_unit_of_measurement = unit
+        self._attr_entity_registry_enabled_default = enabled
+
+    @property
+    def native_value(self) -> float | None:
+        return proto.port_values(self.status, self._port)[self._kind]
+
+
+class AohiBleTotalPowerSensor(AohiBleEntity, SensorEntity):
+    """Sum of the port power readings; the C025 reports no total of its own."""
+
+    _attr_name = "Total Power"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator: AohiBleCoordinator) -> None:
+        super().__init__(coordinator, "total_power")
+
+    @property
+    def native_value(self) -> float | None:
+        return proto.total_power(self.status)
+
+
+class AohiBleTemperatureSensor(AohiBleEntity, SensorEntity):
+    """Internal temperature of a Bluetooth-only charger, in whole degrees."""
+
+    _attr_name = "Temperature"
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(self, coordinator: AohiBleCoordinator) -> None:
+        super().__init__(coordinator, "temperature")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.status.get(proto.TAG_TEMPERATURE)
