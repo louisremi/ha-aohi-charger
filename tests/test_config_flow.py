@@ -30,7 +30,13 @@ INFO = BluetoothServiceInfo(
 
 
 @pytest.fixture(autouse=True)
-def no_setup():
+def no_setup(enable_bluetooth):
+    """Mocked Bluetooth stack, so no flow touches a real adapter or D-Bus.
+
+    Without it the bluetooth dependency tries to open a socket, which
+    pytest-socket blocks on CI runners (it passes only where there is no
+    D-Bus at all).
+    """
     with patch("custom_components.aohi_charger.async_setup_entry", return_value=True):
         yield
 
