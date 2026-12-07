@@ -52,9 +52,7 @@ def entry(hass: HomeAssistant) -> MockConfigEntry:
 
 
 @pytest.fixture
-async def setup(hass: HomeAssistant, entry: MockConfigEntry, enable_bluetooth):
-    # enable_bluetooth mocks the adapter and BlueZ management socket, so the
-    # real bluetooth component sets up without touching the runner's hardware.
+async def setup(hass: HomeAssistant, entry: MockConfigEntry):
     with patch(
         "custom_components.aohi_charger.ble_coordinator.AohiBleClient", FakeClient
     ):
