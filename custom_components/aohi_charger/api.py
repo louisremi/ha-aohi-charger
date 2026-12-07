@@ -470,19 +470,34 @@ class AohiApiClient:
 
     async def async_set_port_power(self, sn: str, port_name: str, on: bool) -> None:
         """Turn a single port on or off, mirroring the app's exact payload shape."""
-        key = "cPorts" if port_name.startswith("C") else "aPorts"
-        current = self._find_port(sn, key, port_name) or {}
-        port_state = {
-            "name": port_name,
-            "voltage": current.get("voltage", 0),
-            "current": current.get("current", 0),
-            "power": current.get("power", 0),
-            "poweron": on,
-            "targetPower": 0,
-            "pdVersion": None,
-        }
+        await self.async_set_ports_power(sn, (port_name,), on)
+
+    async def async_set_ports_power(
+        self, sn: str, port_names: tuple[str, ...], on: bool
+    ) -> None:
+        """Turn several ports of one kind on or off in a single command.
+
+        Used for the USB-A pair, which the charger can only switch together:
+        sending both in one request keeps the reported states consistent,
+        rather than leaving one port's state stale until the next poll.
+        """
+        key = "cPorts" if port_names[0].startswith("C") else "aPorts"
+        states = []
+        for port_name in port_names:
+            current = self._find_port(sn, key, port_name) or {}
+            states.append(
+                {
+                    "name": port_name,
+                    "voltage": current.get("voltage", 0),
+                    "current": current.get("current", 0),
+                    "power": current.get("power", 0),
+                    "poweron": on,
+                    "targetPower": 0,
+                    "pdVersion": None,
+                }
+            )
         await self._async_request(
-            sn, request_cmd=6, reply_cmd=4, extra={"state": {key: [port_state]}}
+            sn, request_cmd=6, reply_cmd=4, extra={"state": {key: states}}
         )
 
     def _find_port(self, sn: str, key: str, port_name: str) -> dict | None:

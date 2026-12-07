@@ -40,6 +40,11 @@ CPORTS = ("C1", "C2", "C3", "C4")
 APORTS = ("A1", "A2")
 ALL_PORTS = CPORTS + APORTS
 
+# The two USB-A ports share one power stage: switching either off switches
+# both off. They still report power separately. So they get one switch between
+# them, and a power sensor each.
+APORT_GROUP_KEY = "A"
+
 # Charging mode, as shown in the app's mode picker on the device screen.
 # The exact behavioral difference between them isn't documented by AOHI;
 # these are just the labels the app itself uses.
