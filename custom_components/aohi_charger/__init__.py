@@ -104,6 +104,20 @@ def _aohi_serials(device: dr.DeviceEntry) -> set[str]:
     return {ident for domain, ident in device.identifiers if domain == DOMAIN}
 
 
+def _owned_only_by(device: dr.DeviceEntry, entry_id: str) -> bool:
+    """Whether this entry is the device's only config entry.
+
+    Home Assistant 2027.1 gives every device exactly one config entry, exposed
+    as ``config_entry_id``, and deprecates ``config_entries`` (it stops
+    working in 2027.10). Older releases only have ``config_entries``, and
+    hacs.json still supports them, so read whichever this release provides.
+    """
+    owner = getattr(device, "config_entry_id", None)
+    if owner is not None:
+        return owner == entry_id
+    return device.config_entries == {entry_id}
+
+
 @callback
 def _async_prune_stale_devices(
     hass: HomeAssistant, entry: ConfigEntry, known_sns: set[str]
@@ -133,11 +147,13 @@ def _async_prune_stale_devices(
             "Removing %s from this AOHI account; it is no longer listed there",
             device.name_by_user or device.name or device.id,
         )
-        if device.config_entries == {entry.entry_id}:
+        if _owned_only_by(device, entry.entry_id):
             registry.async_remove_device(device.id)
         else:
             # Shared with another AOHI entry -- typically the same charger part
             # way through a move between cloud and local. Detach only our half.
+            # Only reachable before 2027.1, where a device can have several
+            # config entries.
             registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
 
